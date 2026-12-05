@@ -198,6 +198,7 @@ approved source revisions are not rewritten.
 - Fix: Send checkout amounts in the exact minor units of their currency, for example no decimals for JPY and three for KWD, instead of multiplying every amount by 100.
 - Fix: Keep independently rounded line items reconciled with the invoice total, so valid orders are no longer rejected by the gateway.
 - Compatibility: Preserve the exact value of amounts stored as legacy decimal numbers.
+- Safety: When invoice items are passed to the gateway, checkout now stops with a clear message instead of silently adjusting the last item if the items cannot represent the invoice total exactly, for example a zero-priced add-on, a fractional quantity, or items that do not add up to the total.
 - CI: Share the verified release publisher with the WooCommerce plugin and fail closed on ambiguous or malformed GitHub API responses.
 
 Already included in 1.2.0 but missing from its release notes:
