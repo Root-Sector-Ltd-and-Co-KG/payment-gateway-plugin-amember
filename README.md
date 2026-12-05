@@ -193,7 +193,14 @@ approved source revisions are not rewritten.
 
 ## Changelog
 
-### Unreleased
+### 1.2.1
+
+- Fix: Send checkout amounts in the exact minor units of their currency, for example no decimals for JPY and three for KWD, instead of multiplying every amount by 100.
+- Fix: Keep independently rounded line items reconciled with the invoice total, so valid orders are no longer rejected by the gateway.
+- Compatibility: Preserve the exact value of amounts stored as legacy decimal numbers.
+- CI: Share the verified release publisher with the WooCommerce plugin and fail closed on ambiguous or malformed GitHub API responses.
+
+Already included in 1.2.0 but missing from its release notes:
 
 - Fix: Persist durable IPN v2 receiver state through aMember's native blob storage while retaining
   valid legacy scalar state and failing closed on truncated or corrupt records.
