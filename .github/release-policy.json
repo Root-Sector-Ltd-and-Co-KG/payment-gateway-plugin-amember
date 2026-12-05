@@ -15,6 +15,15 @@
       "changelogFile": "README.md",
       "changelogHeading": "### 1.2.0",
       "releaseNotesFile": "RELEASE.md"
+    },
+    "1.2.1": {
+      "sourceRevision": "9e6135870de081fd2035a7f77936681377fbaa9f",
+      "artifactName": "payment-gateway-app_v1.2.1.zip",
+      "archiveRoot": "payment-gateway-app",
+      "prepareScript": "scripts/prepare-release.php",
+      "changelogFile": "README.md",
+      "changelogHeading": "### 1.2.1",
+      "releaseNotesFile": "RELEASE.md"
     }
   }
 }
