@@ -345,3 +345,83 @@ try {
     ), 101, 'EUR');
 } catch (InvalidArgumentException $error) { $zeroRejected = true; }
 expectTrue($zeroRejected, 'A true zero line has no valid positive floor/ceil and must still fail.');
+
+// PG-435 parity with WooCommerce 337273a: optional single-unit components keep
+// their raw decimals through allocation and may only vanish when allocated zero.
+function allocationLine(string $description, array $values, string $type, bool $optional = false, $quantity = 1): array
+{
+    $line = array('description' => $description, 'quantity' => $quantity, 'values' => $values, 'itemType' => $type);
+    if ($optional) { $line['omitIfZero'] = true; }
+    return $line;
+}
+function expectReconciled(array $items, int $amount, string $message): void
+{
+    $sum = 0;
+    foreach ($items as $item) {
+        expectTrue($item['unitPrice'] !== 0 && $item['quantity'] > 0, $message . ': no zero-priced or empty units.');
+        expectTrue(($item['itemType'] === 'discount') === ($item['unitPrice'] < 0), $message . ': only discounts are negative.');
+        $sum += $item['quantity'] * $item['unitPrice'];
+    }
+    expectSame($amount, $sum, $message . ': items must equal the declared minor-unit amount.');
+}
+foreach (array('shipping', 'fee', 'negative_fee', 'separate_tax', 'included_item_tax', 'shipping_tax') as $kind) {
+    $negative = $kind === 'negative_fee';
+    $amount = $negative ? 100 : 101;
+    $product = allocationLine('Product', array($negative ? '1.006' : '1.004', $kind === 'included_item_tax' ? '0.004' : '0'), 'goods');
+    $lines = array($product, allocationLine('Shipping', array($kind === 'shipping' ? '0.004' : '0', $kind === 'shipping_tax' ? '0.004' : '0'), 'shipping', true));
+    if ($kind === 'fee' || $negative) { $lines[] = allocationLine('Small fee', array($negative ? '-0.004' : '0.004', '0'), $negative ? 'discount' : 'digital_service', true); }
+    if ($kind === 'separate_tax') { $lines[] = allocationLine('Tax', array('0.004'), 'tax', true); }
+    $items = PaymentGatewayAppCheckoutAmounts::buildItems($lines, $amount, 'EUR');
+    expectReconciled($items, $amount, 'Optional allocation must preserve the declared amount: ' . $kind);
+    expectSame(array(array('description' => 'Product', 'quantity' => 1, 'unitPrice' => $amount, 'itemType' => 'goods')), $items,
+        'Stable product-first allocation must omit optional rows assigned zero: ' . $kind);
+}
+foreach (array(false, true) as $negative) {
+    $amount = $negative ? 99 : 101;
+    $lines = array(allocationLine('Product', array('1.00'), 'goods'));
+    if ($negative) {
+        $lines[] = allocationLine('Discount A', array('-0.004'), 'discount', true);
+        $lines[] = allocationLine('Discount B', array('-0.004'), 'discount', true);
+    } else {
+        $lines[] = allocationLine('Shipping', array('0.004'), 'shipping', true);
+        $lines[] = allocationLine('Small fee', array('0.004'), 'digital_service', true);
+    }
+    $items = PaymentGatewayAppCheckoutAmounts::buildItems($lines, $amount, 'EUR');
+    expectReconciled($items, $amount, 'Optional rows must absorb rounding an exact product cannot');
+    expectSame(array(100, $negative ? -1 : 1), array_column($items, 'unitPrice'), 'An exact product must remain unchanged.');
+    expectSame(array('goods', $negative ? 'discount' : 'shipping'), array_column($items, 'itemType'), 'Allocated optional rows must retain their signed semantics.');
+}
+$items = PaymentGatewayAppCheckoutAmounts::buildItems(array(
+    allocationLine('Product', array('1.004'), 'goods'), allocationLine('Shipping', array('0.004'), 'shipping', true),
+), 100, 'EUR');
+expectSame(array(100), array_column($items, 'unitPrice'), 'Already-balanced independent rounding must remain valid with an optional zero row.');
+foreach (array('digital_service', 'shipping', 'tax') as $type) {
+    $items = PaymentGatewayAppCheckoutAmounts::buildItems(array(
+        allocationLine('Product', array('1.00'), 'goods'), allocationLine('Zero', array('0'), $type, true),
+    ), 100, 'EUR');
+    expectSame(1, count($items), 'True-zero optional rows must stay absent: ' . $type);
+}
+// Currency-specific minor units: JPY has none, KWD has three.
+foreach (array(
+    array('JPY', array('1000.4', '0.4'), 1001, array(1001)), array('JPY', array('1000', '0.4', '0.4'), 1001, array(1000, 1)),
+    array('KWD', array('1.2344', '0.0004'), 1235, array(1235)), array('KWD', array('1.234', '0.0004', '0.0004'), 1235, array(1234, 1)),
+) as [$currency, $values, $amount, $prices]) {
+    $lines = array(allocationLine('Product', array(array_shift($values)), 'goods'));
+    foreach ($values as $index => $value) { $lines[] = allocationLine('Optional ' . $index, array($value), 'shipping', true); }
+    $items = PaymentGatewayAppCheckoutAmounts::buildItems($lines, $amount, $currency);
+    expectReconciled($items, $amount, $currency . ' optional allocation');
+    expectSame($prices, array_column($items, 'unitPrice'), $currency . ' allocation must match WooCommerce.');
+}
+// Omission stays opt-in: products, multi-unit rows and non-boolean flags keep strict rules.
+foreach (array(
+    allocationLine('Zero product', array('0'), 'goods'),
+    allocationLine('Zero pair', array('0'), 'shipping', true, 2),
+    allocationLine('Zero string quantity', array('0'), 'shipping', true, '1'),
+    array('description' => 'Truthy flag', 'quantity' => 1, 'values' => array('0'), 'itemType' => 'shipping', 'omitIfZero' => 1),
+) as $zeroLine) {
+    $rejected = false;
+    try { PaymentGatewayAppCheckoutAmounts::buildItems(array(allocationLine('Paid', array('1.00'), 'goods'), $zeroLine), 100, 'EUR'); }
+    catch (InvalidArgumentException $error) { $rejected = true; }
+    expectTrue($rejected, 'Only explicitly optional single-unit rows may be omitted: ' . $zeroLine['description']);
+}
+echo "aMember optional decimal amount allocation: PASS\n";
