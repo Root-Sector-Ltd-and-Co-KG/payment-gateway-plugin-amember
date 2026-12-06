@@ -193,6 +193,10 @@ approved source revisions are not rewritten.
 
 ## Changelog
 
+### 1.2.2
+
+- Maintenance: Align the checkout amount allocation with the WooCommerce plugin, so both plugins split invoice totals into line items with the same rules. Optional zero-amount components may now be left out, while product lines keep their strict price and quantity checks. aMember checkout payloads do not change, because aMember sends only invoice items.
+
 ### 1.2.1
 
 - Fix: Send checkout amounts in the exact minor units of their currency, for example no decimals for JPY and three for KWD, instead of multiplying every amount by 100.
