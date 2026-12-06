@@ -195,7 +195,7 @@ approved source revisions are not rewritten.
 
 ### 1.2.2
 
-- Fix: Share the checkout amount allocation with the WooCommerce plugin, so both plugins split invoice totals into line items with the same rules. Optional zero-amount components may now be left out, while product lines keep their strict price and quantity checks. aMember checkout payloads do not change, because aMember sends only invoice items.
+- Maintenance: Align the checkout amount allocation with the WooCommerce plugin, so both plugins split invoice totals into line items with the same rules. Optional zero-amount components may now be left out, while product lines keep their strict price and quantity checks. aMember checkout payloads do not change, because aMember sends only invoice items.
 
 ### 1.2.1
 
