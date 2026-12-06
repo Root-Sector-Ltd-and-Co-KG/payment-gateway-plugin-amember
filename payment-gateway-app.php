@@ -155,6 +155,16 @@ final class PaymentGatewayAppCheckoutAmounts
         }
     }
 
+    private static function appendAllocatedLine(array &$items, array $line, $amount)
+    {
+        // Only explicitly optional, single-unit checkout components may vanish
+        // at zero. Product lines retain appendLine's strict price/quantity rules.
+        if ($amount === 0 && $line['quantity'] === 1 && isset($line['omitIfZero']) && $line['omitIfZero'] === true) {
+            return;
+        }
+        self::appendLine($items, $line['description'], $line['quantity'], $amount, $line['itemType']);
+    }
+
     public static function buildItems(array $lines, $amount, $currency)
     {
         $values = array(); $rounded = array();
@@ -168,7 +178,7 @@ final class PaymentGatewayAppCheckoutAmounts
         foreach ($lines as $index => $line) {
             $candidate = array();
             try {
-                self::appendLine($candidate, $line['description'], $line['quantity'], $rounded[$index], $line['itemType']);
+                self::appendAllocatedLine($candidate, $line, $rounded[$index]);
                 continue;
             } catch (InvalidArgumentException $error) {
                 $needsReconciliation = true;
@@ -180,7 +190,7 @@ final class PaymentGatewayAppCheckoutAmounts
                 $alternative = self::sumMinorUnits($line['values'], $currency, $direction);
                 $candidate = array();
                 try {
-                    self::appendLine($candidate, $line['description'], $line['quantity'], $alternative, $line['itemType']);
+                    self::appendAllocatedLine($candidate, $line, $alternative);
                     $rounded[$index] = $alternative;
                     $valid = true;
                     break;
@@ -203,7 +213,7 @@ final class PaymentGatewayAppCheckoutAmounts
             if ($alternative !== $rounded[$index]) {
                 $candidate = array();
                 try {
-                    self::appendLine($candidate, $line['description'], $line['quantity'], $alternative, $line['itemType']);
+                    self::appendAllocatedLine($candidate, $line, $alternative);
                 } catch (InvalidArgumentException $error) {
                     continue; // Try another fractional line; never introduce a zero-priced unit.
                 }
@@ -216,7 +226,7 @@ final class PaymentGatewayAppCheckoutAmounts
         if ($difference !== 0) { throw new InvalidArgumentException('Unrepresentable checkout rounding.'); }
         $items = array();
         foreach ($lines as $index => $line) {
-            self::appendLine($items, $line['description'], $line['quantity'], $rounded[$index], $line['itemType']);
+            self::appendAllocatedLine($items, $line, $rounded[$index]);
         }
         self::validateTotal($items, $amount);
         return $items;
