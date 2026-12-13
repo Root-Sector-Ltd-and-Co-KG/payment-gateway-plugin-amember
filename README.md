@@ -195,6 +195,7 @@ approved source revisions are not rewritten.
 
 ### 1.2.3
 
+- CI: Update the pinned GitHub Actions used to validate and publish releases.
 - Maintenance: Build release ZIPs from an explicit list of production files, keeping development tooling and generated release notes out of the installed plugin.
 - Docs: Clarify how to download and install the versioned GitHub release asset.
 

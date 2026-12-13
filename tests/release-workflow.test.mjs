@@ -149,7 +149,7 @@ test("release archive selects only production files from the exact source", () =
   const archive = execFileSync("git", ["-C", root, "archive", "HEAD", "--", ...paths]);
   const entries = execFileSync("tar", ["-tf", "-"], { input: archive, encoding: "utf8" })
     .trim().split(/\r?\n/).filter((entry) => !entry.endsWith("/"));
-  assert.deepEqual(entries.sort(), ["payment-gateway-app.php","README.md","SECURITY.md"].sort(),
+  assert.deepEqual(entries.sort(), ["payment-gateway-app.php", "README.md", "SECURITY.md"].sort(),
     "archive must contain exactly the production files, with no development or unrelated files");
   const prepare = workflow.indexOf('(cd "$PACKAGE_DIR" && php');
   assert.ok(prepare > command.index, "select production files before preparing release versions");
