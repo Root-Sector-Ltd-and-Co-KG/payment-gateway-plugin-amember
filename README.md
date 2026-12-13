@@ -20,8 +20,8 @@ Payment Gateway App.
 
 ## Installation
 
-1. Download the plugin file: `payment-gateway-app.php`
-2. Upload it to `/amember/application/default/plugins/payment/payment-gateway-app/`
+1. Download the versioned **`payment-gateway-app_vX.Y.Z.zip`** asset from [GitHub Releases](https://github.com/Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-amember/releases). Choose this release asset instead of GitHub's automatic **Source code** downloads.
+2. Extract the ZIP and upload `payment-gateway-app/payment-gateway-app.php` to `/amember/application/default/plugins/payment/payment-gateway-app/`.
 3. Log in to the aMember Pro admin panel.
 4. Go to **Configuration → Plugins** and click **Enable** next to "Payment Gateway App".
 
@@ -192,6 +192,11 @@ release-control approval for the resulting bundle. Historical releases and their
 approved source revisions are not rewritten.
 
 ## Changelog
+
+### 1.2.3
+
+- Maintenance: Build release ZIPs from an explicit list of production files, keeping development tooling and generated release notes out of the installed plugin.
+- Docs: Clarify how to download and install the versioned GitHub release asset.
 
 ### 1.2.2
 
