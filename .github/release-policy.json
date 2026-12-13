@@ -8,7 +8,7 @@
   },
   "releases": {
     "1.2.3": {
-      "sourceRevision": "f86cb0b6e9bf94be328c0cd2dad63bc922666fa0",
+      "sourceRevision": "15c5d4732afe49012e6be51995c96100c6140c14",
       "artifactName": "payment-gateway-app_v1.2.3.zip",
       "archiveRoot": "payment-gateway-app",
       "prepareScript": "scripts/prepare-release.php",
