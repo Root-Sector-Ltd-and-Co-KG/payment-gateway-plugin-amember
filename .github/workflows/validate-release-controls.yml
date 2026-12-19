@@ -12,7 +12,7 @@ env:
 jobs:
   validate:
     # Keep external fork code on GitHub-hosted runners.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || 'ubicloud-standard-2-ubuntu-2604' }}
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - name: Checkout pull request source
