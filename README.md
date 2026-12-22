@@ -201,6 +201,12 @@ approved source revisions are not rewritten.
 
 ## Changelog
 
+### 1.2.4
+
+- Upgrade the Payment Gateway server before using free items. Gateway 6.1.0 and earlier reject zero unit prices.
+- With **Pass Items** enabled, a paid invoice can include free or fully discounted products. Their descriptions and quantities are preserved.
+- Checkout explains invalid amounts and quantities, including totals below 50 minor units. A rejected checkout is never automatically retried without its items.
+
 ### 1.2.3
 
 - CI: Update the pinned GitHub Actions used to validate and publish releases.

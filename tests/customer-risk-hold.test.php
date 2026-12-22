@@ -23,6 +23,7 @@ class Am_Paysystem_Abstract
     }
 
     public function getDi(): object { return $this->di; }
+    public function createHttpRequest(): Am_HttpRequest { return new Am_HttpRequest(); }
 
     public function logError($message, $context = array()): void
     {
@@ -61,11 +62,19 @@ class Am_HttpRequest
 {
     public const METHOD_POST = 'POST';
     public static Am_HttpResponseStub $response;
-    public function __construct($url, $method) {}
+    private string $url;
+    private string $method;
+    public static array $destinations = array();
+    public function setUrl(string $url): void { $this->url = $url; }
+    public function setMethod(string $method): void { $this->method = $method; }
     public function setHeader($name, $value): void {}
     public static array $bodies = array();
     public function setBody($body): void { self::$bodies[] = json_decode($body, true); }
-    public function send(): Am_HttpResponseStub { return self::$response; }
+    public function send(): Am_HttpResponseStub
+    {
+        self::$destinations[] = [$this->method, $this->url];
+        return self::$response;
+    }
 }
 
 class Am_Paysystem_Action_Redirect
@@ -162,6 +171,7 @@ $plugin = new Am_Paysystem_PaymentGatewayApp();
 $plugin->config = array('api_domain' => 'api.example.test', 'site_id' => 'site-1', 'api_key' => 'secret', 'debug_logging' => 0);
 Am_HttpRequest::$response = new Am_HttpResponseStub(200, '{"paymentUrl":"https://pay.example.test/session","sessionPublicId":"session-public-attempt-b"}');
 $plugin->_process($invoice, null, $result);
+expectSame([['POST', 'https://api.example.test/v1/checkouts/site-1/create']], Am_HttpRequest::$destinations, 'Use the configured site for the single checkout request.');
 expectSame('https://pay.example.test/session', $result->action->url, 'Normal successful checkout must remain unchanged.');
 expectSame(
     'session-public-attempt-b',
