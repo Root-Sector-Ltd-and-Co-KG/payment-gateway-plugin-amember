@@ -8,11 +8,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 // Public source: Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce
-// Revision: e19da7c7086df7edf538f0a9dc0225de5e0cf8c9. Changes require review
+// Revision: d8d14661c729e7452030650af6b4a0cc7a014919. Changes require review
 // of both hashes and the pinned checkouts; this wrapper is release-digest bound.
 const files = Object.freeze({
-  "scripts/publish-release.mjs": "45820072374c6a7641c12eb6fdc45d2f58a4c4fec5ef16536345672f022187e1",
-  "tests/publish-release.test.mjs": "5fa161b1808139d8b204ddca6465aa2f7a1f1e22971a09ba1995bf91eab59a32",
+  "scripts/publish-release.mjs": "1dc7f0330efb80e3713b5adbeef221dbca951f849430dca0ecd0ce288b98ca57",
+  "tests/publish-release.test.mjs": "24a754403b6b34eb2afc8ad066a32786e690a2120d9c300d2239ec8cf9bb9ece",
 });
 
 export function withVerifiedPublisher(sourceRoot, execute) {

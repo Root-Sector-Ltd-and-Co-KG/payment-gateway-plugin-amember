@@ -180,7 +180,7 @@ messages. See [SECURITY.md](SECURITY.md) for private vulnerability reporting gui
 ## Release-control development
 
 The publisher and its regression suite are shared with the public
-[WooCommerce plugin at revision e19da7c](https://github.com/Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce/tree/e19da7c7086df7edf538f0a9dc0225de5e0cf8c9).
+[WooCommerce plugin at revision d8d1466](https://github.com/Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce/tree/d8d14661c729e7452030650af6b4a0cc7a014919).
 CI checks out that immutable revision without persisted credentials. The local
 wrappers verify the exact SHA-256 of both files before executing a private copy
 of the verified bytes. Missing or changed files fail closed. The wrappers remain
