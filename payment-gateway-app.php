@@ -134,7 +134,7 @@ final class PaymentGatewayAppCheckoutAmounts
         return $result === '' ? '0' : ($leftNegative ? '-' : '') . $result;
     }
 
-    public static function appendLine(array &$items, $description, $quantity, $amount, $type)
+    public static function appendLine(array &$items, $description, $quantity, $amount, $type, $freeProduct = false)
     {
         if (!preg_match('/\A[1-9][0-9]*\z/', (string)$quantity)
             || strlen((string)$quantity) > strlen((string)PHP_INT_MAX)
@@ -144,9 +144,10 @@ final class PaymentGatewayAppCheckoutAmounts
         $quantity = (int)$quantity;
         $unit = intdiv($amount, $quantity);
         $remainder = abs($amount % $quantity);
-        // The API requires positive units (negative for discounts). Never invent
-        // a quantity or change a product/tax total to make an invalid line fit.
-        if (($type === 'discount' && $unit >= 0) || ($type !== 'discount' && $unit <= 0)) {
+        // Free products are explicit zero totals. A rounded fractional price
+        // or a partly paid multi-unit line must retain the existing checks.
+        $freeProduct = $freeProduct && $amount === 0 && in_array($type, array('goods', 'digital_service'), true);
+        if (($type === 'discount' && $unit >= 0) || ($type !== 'discount' && ($unit < 0 || ($unit === 0 && !$freeProduct)))) {
             throw new InvalidArgumentException('Checkout item cannot be represented in minor units.');
         }
         $items[] = array('description' => $description, 'quantity' => $quantity - $remainder, 'unitPrice' => $unit, 'itemType' => $type);
@@ -155,14 +156,17 @@ final class PaymentGatewayAppCheckoutAmounts
         }
     }
 
-    private static function appendAllocatedLine(array &$items, array $line, $amount)
+    private static function appendAllocatedLine(array &$items, array $line, $amount, $currency)
     {
         // Only explicitly optional, single-unit checkout components may vanish
-        // at zero. Product lines retain appendLine's strict price/quantity rules.
+        // at zero. Free products remain in the item list with their quantities.
         if ($amount === 0 && $line['quantity'] === 1 && isset($line['omitIfZero']) && $line['omitIfZero'] === true) {
             return;
         }
-        self::appendLine($items, $line['description'], $line['quantity'], $amount, $line['itemType']);
+        $freeProduct = $amount === 0 && in_array($line['itemType'], array('goods', 'digital_service'), true)
+            && self::sumMinorUnits($line['values'], $currency, 'floor') === 0
+            && self::sumMinorUnits($line['values'], $currency, 'ceil') === 0;
+        self::appendLine($items, $line['description'], $line['quantity'], $amount, $line['itemType'], $freeProduct);
     }
 
     public static function buildItems(array $lines, $amount, $currency)
@@ -178,9 +182,10 @@ final class PaymentGatewayAppCheckoutAmounts
         foreach ($lines as $index => $line) {
             $candidate = array();
             try {
-                self::appendAllocatedLine($candidate, $line, $rounded[$index]);
+                self::appendAllocatedLine($candidate, $line, $rounded[$index], $currency);
                 continue;
             } catch (InvalidArgumentException $error) {
+                if ($error->getMessage() === 'Invalid checkout item quantity.') { throw $error; }
                 $needsReconciliation = true;
             }
             // A fractional line may round to zero while its ceiling is valid.
@@ -190,12 +195,12 @@ final class PaymentGatewayAppCheckoutAmounts
                 $alternative = self::sumMinorUnits($line['values'], $currency, $direction);
                 $candidate = array();
                 try {
-                    self::appendAllocatedLine($candidate, $line, $alternative);
+                    self::appendAllocatedLine($candidate, $line, $alternative, $currency);
                     $rounded[$index] = $alternative;
                     $valid = true;
                     break;
                 } catch (InvalidArgumentException $error) {
-                    // The other bound may be representable; true zero never is.
+                    // The other bound may be representable.
                 }
             }
             if (!$valid) { throw new InvalidArgumentException('Unrepresentable checkout item.'); }
@@ -213,7 +218,7 @@ final class PaymentGatewayAppCheckoutAmounts
             if ($alternative !== $rounded[$index]) {
                 $candidate = array();
                 try {
-                    self::appendAllocatedLine($candidate, $line, $alternative);
+                    self::appendAllocatedLine($candidate, $line, $alternative, $currency);
                 } catch (InvalidArgumentException $error) {
                     continue; // Try another fractional line; never introduce a zero-priced unit.
                 }
@@ -226,10 +231,32 @@ final class PaymentGatewayAppCheckoutAmounts
         if ($difference !== 0) { throw new InvalidArgumentException('Unrepresentable checkout rounding.'); }
         $items = array();
         foreach ($lines as $index => $line) {
-            self::appendAllocatedLine($items, $line, $rounded[$index]);
+            self::appendAllocatedLine($items, $line, $rounded[$index], $currency);
         }
         self::validateTotal($items, $amount);
         return $items;
+    }
+
+    public static function customerAmountError(InvalidArgumentException $error, $currency)
+    {
+        $reasons = array(
+            'Invalid checkout item quantity.' => 'an item quantity is invalid',
+            'Checkout items do not match the declared total.' => 'the item amounts do not match the order total',
+            'Checkout amount is below the minimum.' => 'the order total is below the gateway minimum',
+        );
+        if ($error->getMessage() === 'Checkout amount is below the minimum.') {
+            $reasons[$error->getMessage()] .= ' of ' . number_format(50 / (10 ** self::digits($currency)), self::digits($currency), '.', '') . ' ' . $currency;
+        }
+        $reason = isset($reasons[$error->getMessage()]) ? $reasons[$error->getMessage()] : 'the item prices cannot be represented exactly in the selected currency';
+        return 'Payment cannot be started because ' . $reason . '. Please contact support.';
+    }
+
+    public static function hasFreeProducts(array $data)
+    {
+        foreach (isset($data['items']) ? $data['items'] : array() as $item) {
+            if ($item['unitPrice'] === 0 && in_array($item['itemType'], array('goods', 'digital_service'), true)) { return true; }
+        }
+        return false;
     }
 
     public static function validateTotal(array $items, $amount)
@@ -568,7 +595,7 @@ class Am_Paysystem_PaymentGatewayApp extends Am_Paysystem_Abstract
         try {
             $currency = PaymentGatewayAppCheckoutAmounts::currency($invoice->currency);
             $amount = PaymentGatewayAppCheckoutAmounts::minorUnits($invoice->first_total, $currency);
-            if ($amount <= 0) { throw new InvalidArgumentException('Invalid checkout amount.'); }
+            if ($amount < 50) { throw new InvalidArgumentException('Checkout amount is below the minimum.'); }
             $hashData = array(
                 'amount' => $amount,
                 'currency' => $currency,
@@ -606,7 +633,7 @@ class Am_Paysystem_PaymentGatewayApp extends Am_Paysystem_Abstract
             }
 
         } catch (InvalidArgumentException $error) {
-            $result->setFailed('Payment cannot be started because the invoice amounts cannot be represented exactly. Please contact support.');
+            $result->setFailed(PaymentGatewayAppCheckoutAmounts::customerAmountError($error, isset($currency) ? $currency : ''));
             return;
         }
 
@@ -641,6 +668,10 @@ class Am_Paysystem_PaymentGatewayApp extends Am_Paysystem_Abstract
             $errorDetails = $responseErrorDetails;
             $this->logGatewayApiError($errorDetails);
             $errorMessage = $this->formatCustomerApiError($errorDetails, 'Payment session creation failed due to an unexpected gateway response.');
+            if ($responseCode === 400 && $errorDetails['code'] === 'VALIDATION_ERROR'
+                && PaymentGatewayAppCheckoutAmounts::hasFreeProducts($hashData)) {
+                $errorMessage .= ' This order includes free products. Please ask the merchant to check the order data and update the Payment Gateway server if it does not support free products.';
+            }
             if ($responseCode === 401) {
                 throw new Am_Exception_FatalError("Authentication failed. Please check your API Key configuration.");
             }

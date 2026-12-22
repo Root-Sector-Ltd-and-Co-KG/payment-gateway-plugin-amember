@@ -337,15 +337,6 @@ foreach (array(array('1.004', '2.004', '3.00', array(100, 200)), array('0.004', 
     expectSame($prices, array_column($payload['items'], 'unitPrice'), 'Preserve balanced lines or choose valid floor/ceil prices.');
     expectSame(array(1, 1), array_column($payload['items'], 'quantity'), 'Do not invent items or change quantities.');
 }
-$zeroRejected = false;
-try {
-    PaymentGatewayAppCheckoutAmounts::buildItems(array(
-        array('description' => 'Zero', 'quantity' => 1, 'values' => array('0'), 'itemType' => 'goods'),
-        array('description' => 'Paid', 'quantity' => 1, 'values' => array('1.01'), 'itemType' => 'goods'),
-    ), 101, 'EUR');
-} catch (InvalidArgumentException $error) { $zeroRejected = true; }
-expectTrue($zeroRejected, 'A true zero line has no valid positive floor/ceil and must still fail.');
-
 // PG-435 parity with WooCommerce 337273a: optional single-unit components keep
 // their raw decimals through allocation and may only vanish when allocated zero.
 function allocationLine(string $description, array $values, string $type, bool $optional = false, $quantity = 1): array
@@ -412,9 +403,8 @@ foreach (array(
     expectReconciled($items, $amount, $currency . ' optional allocation');
     expectSame($prices, array_column($items, 'unitPrice'), $currency . ' allocation must match WooCommerce.');
 }
-// Omission stays opt-in: products, multi-unit rows and non-boolean flags keep strict rules.
+// Optional component omission stays limited to explicit, single-unit rows.
 foreach (array(
-    allocationLine('Zero product', array('0'), 'goods'),
     allocationLine('Zero pair', array('0'), 'shipping', true, 2),
     allocationLine('Zero string quantity', array('0'), 'shipping', true, '1'),
     array('description' => 'Truthy flag', 'quantity' => 1, 'values' => array('0'), 'itemType' => 'shipping', 'omitIfZero' => 1),
@@ -425,3 +415,51 @@ foreach (array(
     expectTrue($rejected, 'Only explicitly optional single-unit rows may be omitted: ' . $zeroLine['description']);
 }
 echo "aMember optional decimal amount allocation: PASS\n";
+
+// PG-776 exercises the real invoice-to-request path with free products.
+$plugin->config['pass_items'] = true;
+$plugin->config['debug_logging'] = false;
+Am_HttpRequest::$response = new Am_HttpResponseStub(200, '{"paymentUrl":"https://pay.example.test/session"}');
+foreach (array(false, true) as $reverse) {
+    $invoice = new AmountTestInvoice(); $invoice->first_total = '10.00';
+    $invoice->items = array((object)array('first_total' => '0.00', 'qty' => 2, 'item_title' => 'Gift'), (object)array('first_total' => '10.00', 'qty' => 1, 'item_title' => 'Paid'), (object)array('first_total' => '0.00', 'qty' => 3, 'item_title' => 'Fully discounted'));
+    if ($reverse) { $invoice->items = array_reverse($invoice->items); }
+    $plugin->_process($invoice, null, $result); $payload = end(Am_HttpRequest::$bodies);
+    expectSame(1000, $payload['amount'], 'Mixed order keeps its total.');
+    expectSame(array_map(fn($i) => $i->item_title, $invoice->items), array_column($payload['items'], 'description'), 'Names and ordering survive.');
+    expectSame(array_map(fn($i) => $i->qty, $invoice->items), array_column($payload['items'], 'quantity'), 'Free product quantities survive.');
+    expectSame(array(0, 1000, 0), array_column($payload['items'], 'unitPrice'), 'Free products stay zero.');
+}
+$failure = new class {
+    public string $message = '';
+    public function setFailed($message) { $this->message = $message; }
+    public function setAction($action) { throw new RuntimeException('Invalid amounts must not redirect'); }
+};
+foreach (array(true, false) as $forward) {
+    $plugin->config['pass_items'] = $forward;
+    foreach (array(array('EUR', '0.49', false), array('EUR', '0.50', true), array('JPY', '49', false), array('JPY', '50', true), array('KWD', '0.049', false), array('KWD', '0.050', true), array('EUR', '0', false)) as [$currency, $total, $ok]) {
+        $invoice = new AmountTestInvoice(); $invoice->currency = $currency; $invoice->first_total = $total;
+        $invoice->items = array((object)array('first_total' => $total, 'qty' => 1, 'item_title' => 'Product'));
+        $before = count(Am_HttpRequest::$bodies); $failure->message = '';
+        $plugin->_process($invoice, null, $ok ? $result : $failure);
+        expectSame($before + (int)$ok, count(Am_HttpRequest::$bodies), 'Minimum follows minor units with forwarding on or off.');
+        if (!$ok) { expectTrue(str_contains($failure->message, 'minimum'), 'Minimum failure is actionable.'); }
+    }
+}
+$plugin->config['pass_items'] = true;
+foreach (array(array('1.00', 0, 'quantity'), array('0.004', 1, 'represented'), array('0.01', 3, 'represented'), array('0.50', 1, 'do not match')) as [$line, $qty, $message]) {
+    $invoice = new AmountTestInvoice(); $invoice->first_total = $line === '0.01' ? '1.01' : '1.00';
+    $invoice->items = array((object)array('first_total' => $line, 'qty' => $qty, 'item_title' => 'Product'), (object)array('first_total' => '1.00', 'qty' => 1, 'item_title' => 'Paid'));
+    $before = count(Am_HttpRequest::$bodies); $plugin->_process($invoice, null, $failure);
+    expectSame($before, count(Am_HttpRequest::$bodies), 'Invalid inputs never reach gateway.');
+    expectTrue(str_contains($failure->message, $message), 'Invalid inputs retain useful failure reasons.');
+}
+$invoice = new AmountTestInvoice(); $invoice->items = array((object)array('first_total' => '10.00', 'qty' => 1, 'item_title' => 'Paid'), (object)array('first_total' => '0', 'qty' => 1, 'item_title' => 'Gift'));
+Am_HttpRequest::$response = new Am_HttpResponseStub(400, '{"code":"VALIDATION_ERROR","requestId":"compat-reference","message":"private-server-detail"}');
+$before = count(Am_HttpRequest::$bodies);
+try { $plugin->_process($invoice, null, $result); throw new RuntimeException('Older server must reject'); }
+catch (Am_Exception_FatalError $error) {
+    expectTrue(str_contains($error->getMessage(), 'update the Payment Gateway server') && str_contains($error->getMessage(), 'compat-reference') && !str_contains($error->getMessage(), 'private-server-detail'), 'Mixed-order validation failure gives safe upgrade guidance.');
+}
+expectSame($before + 1, count(Am_HttpRequest::$bodies), 'Older gateway rejection never triggers a retry.');
+echo "aMember free product checkout: PASS\n";
