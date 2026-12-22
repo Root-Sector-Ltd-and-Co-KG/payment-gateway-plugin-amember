@@ -7,6 +7,15 @@
     "path": "scripts/validate-release-policy.mjs"
   },
   "releases": {
+    "1.2.4": {
+      "sourceRevision": "f536fd286b4dadd5c45b08021caf1b7a8f351272",
+      "artifactName": "payment-gateway-app_v1.2.4.zip",
+      "archiveRoot": "payment-gateway-app",
+      "prepareScript": "scripts/prepare-release.php",
+      "changelogFile": "README.md",
+      "changelogHeading": "### 1.2.4",
+      "releaseNotesFile": "RELEASE.md"
+    },
     "1.2.3": {
       "sourceRevision": "15c5d4732afe49012e6be51995c96100c6140c14",
       "artifactName": "payment-gateway-app_v1.2.3.zip",
