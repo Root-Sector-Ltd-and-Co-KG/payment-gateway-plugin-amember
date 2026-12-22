@@ -109,7 +109,7 @@ test("jobs invoking the shared publisher use one immutable public revision", () 
     const checkout = job.match(/- name: Checkout pinned public publisher\n([\s\S]*?)(?=\n\s+- name:)/);
     assert.ok(checkout, "every executing job must fetch the shared public source");
     assert.match(checkout[0], /repository: Root-Sector-Ltd-and-Co-KG\/payment-gateway-plugin-woocommerce/);
-    assert.match(checkout[0], /ref: e19da7c7086df7edf538f0a9dc0225de5e0cf8c9/);
+    assert.match(checkout[0], /ref: d8d14661c729e7452030650af6b4a0cc7a014919/);
     assert.match(checkout[0], /path: shared-plugin-publisher/);
     assert.match(checkout[0], /persist-credentials: false/);
     assert.doesNotMatch(checkout[0], /token:|ssh-key:/);

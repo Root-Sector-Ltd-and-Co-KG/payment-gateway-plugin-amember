@@ -18,7 +18,8 @@ test("runs the exact shared publisher regression suite", () => {
       encoding: "utf8", env,
     });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    assert.match(result.stdout, /# tests 19\b/);
+    assert.match(result.stdout, /# tests 25\b/);
+    assert.match(result.stdout, /# pass 25\b/);
     assert.match(result.stdout, /# fail 0\b/);
   });
 });
