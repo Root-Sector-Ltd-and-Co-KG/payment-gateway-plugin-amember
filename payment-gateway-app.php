@@ -591,7 +591,9 @@ class Am_Paysystem_PaymentGatewayApp extends Am_Paysystem_Abstract
     public function _process($invoice, $request, $result)
     {
         $paymentSessionUrl = 'https://' . rtrim($this->getConfig('api_domain'), '/') . '/v1/checkouts/' . $this->getConfig('site_id') . '/create';
-        $httpRequest = new Am_HttpRequest($paymentSessionUrl, Am_HttpRequest::METHOD_POST);
+        $httpRequest = $this->createHttpRequest();
+        $httpRequest->setUrl($paymentSessionUrl);
+        $httpRequest->setMethod(Am_HttpRequest::METHOD_POST);
         try {
             $currency = PaymentGatewayAppCheckoutAmounts::currency($invoice->currency);
             $amount = PaymentGatewayAppCheckoutAmounts::minorUnits($invoice->first_total, $currency);
