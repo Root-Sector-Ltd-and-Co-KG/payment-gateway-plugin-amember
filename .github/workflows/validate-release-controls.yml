@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce
-          ref: 0ac7ae9095a4f40f493b1a0e3365b136fb067818
+          ref: aee1d099a5fcf276573b00ed21d9010af98c5961
           path: shared-php
           persist-credentials: false
 
@@ -76,7 +76,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce
-          ref: 0ac7ae9095a4f40f493b1a0e3365b136fb067818
+          ref: aee1d099a5fcf276573b00ed21d9010af98c5961
           path: shared-php
           persist-credentials: false
 
