@@ -233,3 +233,37 @@ test("regression guard: the validation workflow routes fork pull requests to the
   ], "fork pull requests must fall back to the GitHub-hosted runner");
   assert.match(validation, /permissions:\n\s+contents: read\n/);
 });
+
+// PG-764: runner images ship their own Node. CVE-2026-143945 is fixed in 26.15.1,
+// so every job that runs Node sets up exactly that release first.
+const PINNED_NODE = "26.15.1";
+
+function unpinnedNodeJobs(source) {
+  const jobs = source.slice(source.search(/^jobs:$/m)).split(/^(?=  [\w-]+:$)/m).slice(1);
+  return jobs
+    .filter((job) => {
+      const firstNode = job.search(/^\s+(?:- )?(?:run: )?(?:node|npm|npx|pnpm) /m);
+      const setup = job.search(/uses: actions\/setup-node@[0-9a-f]{40}/);
+      const versions = [...job.matchAll(/node-version(?:-file)?: *(\S+)/g)].map((match) => match[1]);
+      const pinned = setup !== -1 && versions.length > 0 && versions.every((version) => version === PINNED_NODE);
+      return (firstNode !== -1 && (!pinned || setup > firstNode)) || (setup !== -1 && !pinned);
+    })
+    .map((job) => job.match(/^  ([\w-]+):/)[1]);
+}
+
+test("PG-764: every job that runs Node sets up the pinned release first", () => {
+  // Both workflows are bound into the release-control digest.
+  assert.deepEqual(unpinnedNodeJobs(workflow), []);
+  assert.deepEqual(unpinnedNodeJobs(prWorkflow), []);
+});
+
+test("PG-764: the Node guard rejects missing, late and floating versions", () => {
+  const setup = (version) =>
+    `      - uses: actions/setup-node@${"a".repeat(40)}\n        with:\n          node-version: ${version}\n`;
+  const run = "      - run: |\n          node --test\n";
+  const source =
+    `jobs:\n  missing:\n    steps:\n${run}  late:\n    steps:\n${run}${setup(PINNED_NODE)}` +
+    `  floating:\n    steps:\n${setup("26")}${run}  pinned:\n    steps:\n${setup(PINNED_NODE)}${run}` +
+    "  none:\n    steps:\n      - run: echo ok\n";
+  assert.deepEqual(unpinnedNodeJobs(source), ["missing", "late", "floating"]);
+});
