@@ -230,6 +230,7 @@ test("regression guard: the validation workflow routes fork pull requests to the
   const runners = [...validation.matchAll(/^\s+runs-on: (.+)$/gm)].map((match) => match[1]);
   assert.deepEqual(runners, [
     "${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}",
+    "${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}",
   ], "fork pull requests must fall back to the GitHub-hosted runner");
   assert.match(validation, /permissions:\n\s+contents: read\n/);
 });
