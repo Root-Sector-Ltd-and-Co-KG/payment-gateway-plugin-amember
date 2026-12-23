@@ -96,4 +96,65 @@ assertSameValue(
     'Blocked holds need a static message with a sanitized request ID.'
 );
 
+$aliases = PaymentGatewayAppApiErrorContext::parse(array(
+    'id' => 'unrelated-id',
+    'holdId' => 'unrelated-hold',
+    'action' => 'manual_review',
+    'reason' => 'lost_dispute',
+    'chargeback' => array('gatewayTransactionId' => 'unrelated-transaction'),
+), '409');
+assertSameValue(409, $aliases['httpStatus'], 'The aMember HTTP status field must retain its camelCase name.');
+foreach (array('transactionId', 'customerRiskHoldId', 'customerRiskAction', 'customerRiskReason') as $field) {
+    assertSameValue('', $aliases[$field], 'Unrelated aliases must not widen the aMember context for ' . $field);
+}
+assertTrueValue(!array_key_exists('http_status', $aliases), 'WooCommerce field names must not reach aMember metadata.');
+
+$precedence = PaymentGatewayAppApiErrorContext::parse(array(
+    'requestId' => null,
+    'error' => array('requestId' => 'nested-request', 'amount' => '12.50'),
+    'customerRiskReason' => 'manual-review',
+));
+assertSameValue('', $precedence['requestId'], 'An explicit null must keep its existing precedence over a nested alias.');
+assertSameValue(12.5, $precedence['amount'], 'Numeric error metadata must retain its existing numeric representation.');
+assertSameValue('', $precedence['customerRiskReason'], 'Only the established aMember reason values are retained.');
+assertSameValue('accepted_dispute', PaymentGatewayAppApiErrorContext::parse(array('customerRiskReason' => 'accepted_dispute'))['customerRiskReason'], 'The accepted dispute reason must remain supported.');
+
+$boundedJson = str_pad('{"requestId":"at-limit"}', PaymentGatewayAppApiErrorContext::MAX_JSON_LENGTH, ' ');
+assertSameValue('at-limit', PaymentGatewayAppApiErrorContext::parse($boundedJson)['requestId'], 'A valid response exactly at the byte limit must remain readable.');
+assertSameValue('', PaymentGatewayAppApiErrorContext::parse($boundedJson . ' ')['requestId'], 'One byte beyond the limit must discard the response.');
+$metadata = PaymentGatewayAppApiErrorContext::logContext(array('requestId' => ''), array(
+    'requestId' => 'extra-request',
+    'code' => 'KNOWN_CODE',
+    'source' => 'unrelated',
+    'response_code' => 409,
+));
+assertSameValue(array('code' => 'KNOWN_CODE'), $metadata, 'aMember log precedence and metadata names must survive the shared implementation.');
+
+$standaloneFile = tempnam(sys_get_temp_dir(), 'amember-single-file-');
+try {
+    assertTrueValue(copy(dirname(__DIR__) . '/payment-gateway-app.php', $standaloneFile), 'The installable plugin must be copied on its own.');
+    $probe = <<<'PHP'
+class Am_Paysystem_Abstract { const STATUS_PRODUCTION = 1; const REPORTS_NOT_RECURRING = 0; }
+class Am_Paysystem_Transaction_Incoming_Thanks {}
+class Am_Paysystem_Transaction_Incoming {}
+require $argv[1];
+$items = array();
+PaymentGatewayAppCheckoutAmounts::appendLine($items, 'Free product', 2, 0, 'goods', true);
+PaymentGatewayAppCheckoutAmounts::appendLine($items, 'Membership', 1, 1250, 'digital_service');
+PaymentGatewayAppCheckoutAmounts::validateTotal($items, 1250);
+if (count($items) !== 2 || PaymentGatewayAppCheckoutAmounts::minorUnits('12.50', 'EUR') !== 1250) { exit(1); }
+if (PaymentGatewayAppApiErrorContext::parse(array('requestId' => 'standalone'))['requestId'] !== 'standalone') { exit(2); }
+PHP;
+    $process = proc_open(array(PHP_BINARY, '-r', $probe, $standaloneFile), array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+    assertTrueValue(is_resource($process), 'The standalone plugin probe must start.');
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    assertSameValue(0, proc_close($process), 'The plugin must work when installed as one PHP file. ' . $stderr);
+    assertSameValue('', $stdout, 'Loading the standalone plugin must not emit a response.');
+} finally {
+    unlink($standaloneFile);
+}
+
 echo "aMember plugin load and API error contract: PASS\n";

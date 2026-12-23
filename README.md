@@ -199,6 +199,33 @@ both wrapper digests and all workflow revision pins, and obtaining the existing
 release-control approval for the resulting bundle. Historical releases and their
 approved source revisions are not rewritten.
 
+## Development checks
+
+The shared checkout arithmetic and safe API error helpers are maintained in the
+WooCommerce plugin repository. The marked sections are copied into this plugin
+so installation still requires only `payment-gateway-app.php`. Its camelCase
+metadata, customer messages, risk-reason allowlist and 65,536-byte response limit
+remain specific to aMember. Updating these helpers requires no stored invoice,
+payment or IPN-state migration.
+
+Pull requests compare those sections with the immutable WooCommerce revision in
+`.github/workflows/validate-release-controls.yml`. They run PHP lint, PHPCS,
+PHPStan, the shared currency-vector cases and this plugin's regression tests on
+PHP 8.2 through 8.6. Analysis tools use the canonical Composer lock. They are
+development dependencies and are excluded from the installable ZIP.
+
+To update the shared code, check out the reviewed WooCommerce source, then run
+its `scripts/shared-php.mjs sync /path/to/payment-gateway-app.php` command with
+Node.js. Update both shared-PHP checkout references to the same exact commit and
+run `node /path/to/woocommerce/scripts/shared-php.mjs check payment-gateway-app.php`.
+The publisher has its own existing revision and verification contract.
+
+The canonical `scripts/check-php.sh /path/to/plugin amember` command runs the
+PHP checks inside each pinned PHP CLI image. Dependabot tracks this repository's
+GitHub Actions. The canonical WooCommerce repository tracks Composer tools and
+the PHP and Composer Docker images. Updating the immutable shared-PHP revision
+here is a reviewed maintenance change after those checks pass.
+
 ## Changelog
 
 ### 1.2.4

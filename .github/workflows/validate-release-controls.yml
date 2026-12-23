@@ -11,10 +11,17 @@ env:
 
 jobs:
   validate:
+    needs: php
+    if: ${{ always() }}
     # Keep external fork code on GitHub-hosted runners.
     runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
+      - name: Require successful PHP matrix
+        env:
+          PHP_RESULT: ${{ needs.php.result }}
+        run: test "$PHP_RESULT" = success
+
       - name: Checkout pull request source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,16 +37,60 @@ jobs:
           path: shared-plugin-publisher
           persist-credentials: false
 
+      - name: Checkout pinned shared PHP
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce
+          ref: aee1d099a5fcf276573b00ed21d9010af98c5961
+          path: shared-php
+          persist-credentials: false
+
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
           package-manager-cache: false
 
-      - name: Validate receiver and release controls
+      - name: Verify the shared implementation and release controls
         run: |
-          php tests/customer-risk-hold.test.php
-          php tests/plugin-load.test.php
-          php tests/ipn-v2.test.php
-          php tests/release-workflow.test.php
+          node shared-php/scripts/shared-php.mjs check payment-gateway-app.php
+          node --test tests/php-validation.test.mjs
           node --test tests/release-policy.test.mjs tests/release-workflow.test.mjs tests/publish-release.test.mjs
+
+  php:
+    # This suite has no credentials, publication or merchant data.
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'ubicloud-standard-2-ubuntu-2604' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
+    steps:
+      - name: Checkout pull request source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Checkout pinned shared PHP
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Root-Sector-Ltd-and-Co-KG/payment-gateway-plugin-woocommerce
+          ref: aee1d099a5fcf276573b00ed21d9010af98c5961
+          path: shared-php
+          persist-credentials: false
+
+      - name: Install locked analysis tools
+        run: |
+          read -r instruction image < shared-php/dev/composer/Dockerfile
+          test "$instruction" = FROM
+          docker run --rm --volume "$PWD/shared-php:/app" --workdir /app/dev "$image" \
+            install --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+
+      - name: Check PHP syntax, standards, static analysis and contracts
+        run: |
+          read -r instruction image < shared-php/dev/php/Dockerfile.${{ matrix.php }}
+          test "$instruction" = FROM
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid \
+            --volume "$PWD/shared-php:/tools:ro" --volume "$PWD:/plugin:ro" \
+            --workdir /plugin "$image" sh /tools/scripts/check-php.sh /plugin amember
