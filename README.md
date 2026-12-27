@@ -16,7 +16,7 @@ Payment Gateway App.
 
 - aMember Pro 6.3 or higher (https://amember.com)
 - PHP 8.2 or higher
-- An Active Payment Gateway account (https://payment-gateway.app)
+- An active [Payment Gateway account](https://payment-gateway.app)
 
 ## Installation
 
@@ -33,7 +33,7 @@ Payment Gateway App.
 
 | Field                      | Description                                                                                          |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| **API Domain**             | Domain of your Payment Gateway backend (e.g. `api.payment-gateway.app`, **without** `https://`).     |
+| **API Domain**             | Admin API hostname, for example `api.payment-gateway.app`. Omit `https://` and any path.     |
 | **Site ID**                | Value shown in Payment Gateway App admin → Sites → Edit.                                             |
 | **API Key**                | Create one under Payment Gateway App admin → API Keys with `checkout:create` scope.                  |
 | **Webhook Signing Secret** | The `whsec_`-prefixed secret from Payment Gateway App admin → Sites → Edit → Webhook Signing Secret. |
@@ -44,11 +44,11 @@ Payment Gateway App.
 
 ## Free products and gateway upgrades
 
-When **Pass Items** is enabled, an order can include free or fully discounted products alongside paid products or paid shipping. Free products keep their names and quantities. The order total must meet the gateway minimum of 50 currency minor units, such as EUR 0.50, JPY 50 or KWD 0.050. A completely free order does not start a payment.
+With **Pass Items** enabled, an aMember invoice can include free or fully discounted items alongside paid items. Free items keep their names and quantities. The invoice total must reach 50 currency minor units, for example EUR 0.50, JPY 50 or KWD 0.050. A completely free invoice does not start a payment.
 
-Upgrade the Payment Gateway server to a release supporting free checkout products before installing this plugin change. Earlier servers reject zero unit prices. The plugin gives upgrade guidance after a validation rejection and sends only one checkout request. It does not remove products, change their amounts or retry automatically. Existing paid-only orders retain their payload format. No historic orders or issued invoices are rewritten.
+Upgrade the Payment Gateway server to a release that supports free checkout items before upgrading the plugin. Earlier servers reject zero unit prices. The plugin sends one checkout request and shows upgrade guidance on rejection. It keeps existing paid-only invoice payloads unchanged.
 
-Amounts smaller than the currency can represent, invalid quantities and item sums that differ from the order total still stop checkout with a reason. Check the source order and server version before starting a new payment. Disabling item forwarding removes all line details from the gateway and can change tax classification, so it is not a substitute for upgrading.
+Check the invoice and server version before starting another payment. Invalid quantities, amounts below the currency’s precision and item sums that differ from the invoice total stop checkout. Disabling item forwarding removes line details and can change tax classification.
 
 ## Webhook (IPN)
 
